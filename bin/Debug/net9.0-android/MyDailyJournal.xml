@@ -1,0 +1,105 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>MyDailyJournal</name>
+    </assembly>
+    <members>
+        <member name="T:MyDailyJournal.Helpers.ColorHelper">
+            <summary>
+            Helper for color operations
+            </summary>
+        </member>
+        <member name="M:MyDailyJournal.Helpers.ColorHelper.HexToRgb(System.String)">
+            <summary>
+            Convert hex color to RGB values
+            </summary>
+        </member>
+        <member name="M:MyDailyJournal.Helpers.ColorHelper.GetMoodColor(System.String)">
+            <summary>
+            Get color for mood type
+            </summary>
+        </member>
+        <member name="T:MyDailyJournal.Helpers.DateHelper">
+            <summary>
+            Helper methods for date operations
+            </summary>
+        </member>
+        <member name="M:MyDailyJournal.Helpers.DateHelper.StartOfDay(System.DateTime)">
+            <summary>
+            Get start of day (midnight)
+            </summary>
+        </member>
+        <member name="M:MyDailyJournal.Helpers.DateHelper.EndOfDay(System.DateTime)">
+            <summary>
+            Get end of day (23:59:59)
+            </summary>
+        </member>
+        <member name="M:MyDailyJournal.Helpers.DateHelper.IsSameDay(System.DateTime,System.DateTime)">
+            <summary>
+            Check if two dates are the same day
+            </summary>
+        </member>
+        <member name="M:MyDailyJournal.Helpers.DateHelper.DaysBetween(System.DateTime,System.DateTime)">
+            <summary>
+            Get days between two dates
+            </summary>
+        </member>
+        <member name="M:MyDailyJournal.Helpers.DateHelper.FormatDate(System.DateTime,System.String)">
+            <summary>
+            Format date for display
+            </summary>
+        </member>
+        <member name="M:MyDailyJournal.Helpers.DateHelper.GetFriendlyDate(System.DateTime)">
+            <summary>
+            Get friendly date string (Today, Yesterday, etc.)
+            </summary>
+        </member>
+        <member name="T:MyDailyJournal.Helpers.PasswordHelper">
+            <summary>
+            Helper class for password/PIN hashing and verification
+            Uses BCrypt for secure password hashing
+            </summary>
+        </member>
+        <member name="M:MyDailyJournal.Helpers.PasswordHelper.HashPassword(System.String)">
+            <summary>
+            Hash a password or PIN using BCrypt
+            </summary>
+            <param name="password">Plain text password to hash</param>
+            <returns>Hashed password</returns>
+        </member>
+        <member name="M:MyDailyJournal.Helpers.PasswordHelper.VerifyPassword(System.String,System.String)">
+            <summary>
+            Verify a password against a hash
+            </summary>
+            <param name="password">Plain text password to verify</param>
+            <param name="hash">Hash to verify against</param>
+            <returns>True if password matches, false otherwise</returns>
+        </member>
+        <member name="T:MyDailyJournal.MauiBlazor.Helpers.ValidationHelper">
+            <summary>
+            Helper methods for validation
+            </summary>
+        </member>
+        <member name="M:MyDailyJournal.MauiBlazor.Helpers.ValidationHelper.IsValidPin(System.String)">
+            <summary>
+            Validate PIN format (4-6 digits)
+            </summary>
+        </member>
+        <member name="M:MyDailyJournal.MauiBlazor.Helpers.ValidationHelper.IsValidEmail(System.String)">
+            <summary>
+            Validate email format
+            </summary>
+        </member>
+        <member name="M:MyDailyJournal.MauiBlazor.Helpers.ValidationHelper.IsValidString(System.String,System.Int32)">
+            <summary>
+            Validate string is not empty and meets minimum length
+            </summary>
+        </member>
+        <member name="T:MyDailyJournal.Resource">
+            <summary>
+            Android Resource Designer class.
+            Exposes the Android Resource designer assembly into the project Namespace.
+            </summary>
+        </member>
+    </members>
+</doc>

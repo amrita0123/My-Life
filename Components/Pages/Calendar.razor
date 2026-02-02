@@ -1,0 +1,708 @@
+@page "/calendar"
+@inject JournalService JournalService
+@inject StreakService StreakService
+@inject NavigationManager Navigation
+@using Markdig
+
+<PageTitle>Calendar - My Daily Journal</PageTitle>
+
+<div class="calendar-page">
+    
+    @* Header *@
+    <MudCard Elevation="0" Class="mb-4">
+        <MudCardContent>
+            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                <div>
+                    <MudText Typo="Typo.h4" Class="mb-2">📅 Calendar View</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Navigate your journaling journey by date
+                    </MudText>
+                </div>
+                
+                @* Streak Info *@
+                <MudPaper Elevation="2" Class="pa-3">
+                    <MudStack Row="true" Spacing="4">
+                        <div class="text-center">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Current Streak</MudText>
+                            <MudText Typo="Typo.h5" Color="Color.Primary">@_currentStreak 🔥</MudText>
+                        </div>
+                        <MudDivider Vertical="true" />
+                        <div class="text-center">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">This Month</MudText>
+                            <MudText Typo="Typo.h5" Color="Color.Success">@_entriesThisMonth</MudText>
+                        </div>
+                    </MudStack>
+                </MudPaper>
+            </MudStack>
+        </MudCardContent>
+    </MudCard>
+
+    <MudGrid Spacing="3">
+        
+        @* Calendar Section *@
+        <MudItem xs="12" md="8">
+            <MudCard Elevation="2">
+                <MudCardContent>
+                    @* Month Navigation *@
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4">
+                        <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft"
+                                       Color="Color.Primary"
+                                       OnClick="PreviousMonth"
+                                       Title="Previous month" />
+                        
+                        <MudText Typo="Typo.h5">
+                            @_currentMonth.ToString("MMMM yyyy")
+                        </MudText>
+                        
+                        <MudIconButton Icon="@Icons.Material.Filled.ChevronRight"
+                                       Color="Color.Primary"
+                                       OnClick="NextMonth"
+                                       Disabled="@(_currentMonth.Month == DateTime.Now.Month && _currentMonth.Year == DateTime.Now.Year)"
+                                       Title="Next month" />
+                    </MudStack>
+
+                    @* Quick Jump to Today *@
+                    <MudButton Variant="Variant.Text"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Today"
+                               OnClick="GoToToday"
+                               Size="Size.Small"
+                               Class="mb-3">
+                        Jump to Today
+                    </MudButton>
+
+                    @* Calendar Grid *@
+                    <div class="calendar-grid">
+                        @* Day Headers *@
+                        @foreach (var day in new[] { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" })
+                        {
+                            <div class="calendar-header">
+                                <MudText Typo="Typo.body2" Class="font-weight-bold">@day</MudText>
+                            </div>
+                        }
+
+                        @* Calendar Days *@
+                        @foreach (var day in _calendarDays)
+                        {
+                            <div class="calendar-day @GetDayClass(day)"
+                                 @onclick="() => SelectDate(day)">
+                                
+                                @* Day Number *@
+                                <MudText Typo="Typo.body2" Class="day-number">
+                                    @day.Day
+                                </MudText>
+
+                                @* Entry Indicator *@
+                                @if (HasEntry(day))
+                                {
+                                    var entry = GetEntry(day);
+                                    <div class="entry-indicator">
+                                        <MudText Typo="Typo.h6" Class="mood-emoji">
+                                            @entry.PrimaryMood.Emoji
+                                        </MudText>
+                                    </div>
+                                }
+                                @* Missed Day Indicator *@
+                                else if (IsMissedDay(day))
+                                {
+                                    <div class="missed-indicator">
+                                        <MudIcon Icon="@Icons.Material.Outlined.Circle" 
+                                                 Size="Size.Small" 
+                                                 Color="Color.Error" />
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    @* Legend *@
+                    <MudDivider Class="my-3" />
+                    <MudStack Row="true" Justify="Justify.Center" Spacing="4">
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">
+                            <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Class="mr-1" />
+                            Has Entry
+                        </MudChip>
+                        <MudChip  T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">
+                            <MudIcon Icon="@Icons.Material.Outlined.Circle" Size="Size.Small" Class="mr-1" />
+                            Missed Day
+                        </MudChip>
+                        <MudChip  T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">
+                            <MudIcon Icon="@Icons.Material.Filled.Today" Size="Size.Small" Class="mr-1" />
+                            Today
+                        </MudChip>
+                    </MudStack>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+
+        @* Entry Details Section *@
+        <MudItem xs="12" md="4">
+            <MudCard Elevation="2" Style="position: sticky; top: 20px;">
+                <MudCardContent>
+                    <MudText Typo="Typo.h6" Class="mb-3">
+                        @if (_selectedDate.HasValue)
+                        {
+                            @_selectedDate.Value.ToString("MMMM dd, yyyy")
+                        }
+                        else
+                        {
+                            <text>Select a date</text>
+                        }
+                    </MudText>
+
+                    @if (_isLoadingEntry)
+                    {
+                        <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+                        <MudText Typo="Typo.body2" Class="mt-2">Loading...</MudText>
+                    }
+                    else if (_selectedEntry != null)
+                    {
+                        @* Entry Details *@
+                        <MudStack Spacing="3">
+                            @* Mood *@
+                            <div class="text-center py-3">
+                                <MudText Typo="Typo.h2">@_selectedEntry.PrimaryMood.Emoji</MudText>
+                                <MudText Typo="Typo.body1" Color="Color.Secondary">
+                                    @_selectedEntry.PrimaryMood.Name
+                                </MudText>
+                            </div>
+
+                            <MudDivider />
+
+                            @* Title *@
+                            <div>
+                                <MudText Typo="Typo.h6">@_selectedEntry.Title</MudText>
+                            </div>
+
+                            @* Stats *@
+                            <MudStack Row="true" Spacing="2">
+                                <MudChip  T="string" Size="Size.Small" Icon="@Icons.Material.Filled.TextFields">
+                                    @_selectedEntry.WordCount words
+                                </MudChip>
+                                @if (_selectedEntry.Category != null)
+                                {
+                                    <MudChip  T="string" Size="Size.Small" Icon="@Icons.Material.Filled.Category">
+                                        @_selectedEntry.Category.Name
+                                    </MudChip>
+                                }
+                            </MudStack>
+
+                            @* Tags *@
+                            @if (_selectedEntry.EntryTags != null && _selectedEntry.EntryTags.Any())
+                            {
+                                <div>
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2">Tags</MudText>
+                                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                                        @foreach (var tag in _selectedEntry.EntryTags)
+                                        {
+                                            <MudChip  T="string" Size="Size.Small" 
+                                                     Color="Color.Primary" 
+                                                     Variant="Variant.Text"
+                                                     Icon="@Icons.Material.Filled.Label">
+                                                @tag.Tag.Name
+                                            </MudChip>
+                                        }
+                                    </MudStack>
+                                </div>
+                            }
+
+                            @* Preview *@
+                            <div>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2">Preview</MudText>
+                                <MudPaper Elevation="0" Class="pa-3 mud-theme-background">
+
+                                    <MudText Typo="Typo.body2" Class="preview-text">
+                                        @GetPreviewText(_selectedEntry.Content)
+                                    </MudText>
+                                </MudPaper>
+                            </div>
+
+                            @* Actions *@
+                            <MudStack Spacing="2">
+                                <MudButton Variant="Variant.Filled"
+                                           Color="Color.Primary"
+                                           FullWidth="true"
+                                           StartIcon="@Icons.Material.Filled.Visibility"
+                                           OnClick="ViewSelectedEntry">
+                                    View Full Entry
+                                </MudButton>
+                                <MudButton Variant="Variant.Outlined"
+                                           Color="Color.Default"
+                                           FullWidth="true"
+                                           StartIcon="@Icons.Material.Filled.Edit"
+                                           OnClick="EditSelectedEntry">
+                                    Edit Entry
+                                </MudButton>
+                            </MudStack>
+                        </MudStack>
+                    }
+                    else if (_selectedDate.HasValue && !HasEntry(_selectedDate.Value))
+                    {
+                        @* No Entry for Selected Date *@
+                        <MudStack AlignItems="AlignItems.Center" Spacing="3" Class="py-5">
+                            <MudIcon Icon="@Icons.Material.Outlined.EventBusy" 
+                                     Size="Size.Large" 
+                                     Color="Color.Secondary" />
+                            <MudText Typo="Typo.body1" Align="Align.Center">
+                                No entry for this day
+                            </MudText>
+                            
+                            @if (_selectedDate.Value.Date <= DateTime.Today)
+                            {
+                                <MudButton Variant="Variant.Filled"
+                                           Color="Color.Primary"
+                                           StartIcon="@Icons.Material.Filled.Edit"
+                                           OnClick="WriteEntryForSelectedDate">
+                                    Write Entry
+                                </MudButton>
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    Can't write entries for future dates
+                                </MudText>
+                            }
+                        </MudStack>
+                    }
+                    else
+                    {
+                        @* No Date Selected *@
+                        <MudStack AlignItems="AlignItems.Center" Spacing="3" Class="py-5">
+                            <MudIcon Icon="@Icons.Material.Outlined.CalendarMonth" 
+                                     Size="Size.Large" 
+                                     Color="Color.Secondary" />
+                            <MudText Typo="Typo.body1" Align="Align.Center" Color="Color.Secondary">
+                                Click a day to view or create an entry
+                            </MudText>
+                        </MudStack>
+                    }
+                </MudCardContent>
+            </MudCard>
+
+            @* Monthly Stats *@
+            <MudCard Elevation="2" Class="mt-3">
+                <MudCardContent>
+                    <MudText Typo="Typo.h6" Class="mb-3">Monthly Stats</MudText>
+                    <MudStack Spacing="2">
+                        <MudStack Row="true" Justify="Justify.SpaceBetween">
+                            <MudText Typo="Typo.body2">Entries this month:</MudText>
+                            <MudText Typo="Typo.body2" Class="font-weight-bold">@_entriesThisMonth</MudText>
+                        </MudStack>
+                        <MudStack Row="true" Justify="Justify.SpaceBetween">
+                            <MudText Typo="Typo.body2">Missed days:</MudText>
+                            <MudText Typo="Typo.body2" Class="font-weight-bold" Color="Color.Error">
+                                @_missedDaysThisMonth
+                            </MudText>
+                        </MudStack>
+                        <MudStack Row="true" Justify="Justify.SpaceBetween">
+                            <MudText Typo="Typo.body2">Completion:</MudText>
+                            <MudText Typo="Typo.body2" Class="font-weight-bold" Color="Color.Success">
+                                @_completionPercentage%
+                            </MudText>
+                        </MudStack>
+                        <MudProgressLinear Color="Color.Success" 
+                                           Value="@_completionPercentage" 
+                                           Class="mt-2" />
+                    </MudStack>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+
+    </MudGrid>
+</div>
+
+@code {
+    // Current view state
+    private DateTime _currentMonth = new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
+    private DateTime? _selectedDate = null;
+    private List<DateTime> _calendarDays = new();
+
+    // Data
+    private List<Models.JournalEntry> _allEntries = new();
+    private List<DateTime> _missedDays = new();
+    private Models.JournalEntry? _selectedEntry = null;
+
+    // Stats
+    private int _currentStreak = 0;
+    private int _entriesThisMonth = 0;
+    private int _missedDaysThisMonth = 0;
+    private int _completionPercentage = 0;
+
+    // State
+    private bool _isLoadingEntry = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+        GenerateCalendarDays();
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            // Load all entries
+            _allEntries = await JournalService.GetEntries();
+
+            // Load streak info
+            var streakInfo = await StreakService.GetStreakInfo();
+            _currentStreak = streakInfo.current;
+
+            // Calculate missed days for current month
+            await CalculateMissedDays();
+
+            // Calculate monthly stats
+            CalculateMonthlyStats();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading calendar data: {ex.Message}");
+        }
+    }
+
+    private void GenerateCalendarDays()
+    {
+        _calendarDays.Clear();
+
+        // Get first day of month
+        var firstDay = new DateTime(_currentMonth.Year, _currentMonth.Month, 1);
+        
+        // Get last day of month
+        var lastDay = firstDay.AddMonths(1).AddDays(-1);
+
+        // Add empty days for alignment (start from Sunday)
+        int startDayOfWeek = (int)firstDay.DayOfWeek;
+        for (int i = 0; i < startDayOfWeek; i++)
+        {
+            _calendarDays.Add(firstDay.AddDays(-(startDayOfWeek - i)));
+        }
+
+        // Add all days in month
+        for (var date = firstDay; date <= lastDay; date = date.AddDays(1))
+        {
+            _calendarDays.Add(date);
+        }
+
+        // Add remaining days to complete the grid (6 rows × 7 days = 42)
+        while (_calendarDays.Count < 42)
+        {
+            _calendarDays.Add(_calendarDays.Last().AddDays(1));
+        }
+    }
+
+    private async Task CalculateMissedDays()
+    {
+        var firstDayOfMonth = new DateTime(_currentMonth.Year, _currentMonth.Month, 1);
+        var lastDayOfMonth = _currentMonth.AddMonths(1).AddDays(-1);
+        
+        // Don't count future days
+        if (lastDayOfMonth > DateTime.Today)
+        {
+            lastDayOfMonth = DateTime.Today;
+        }
+
+        _missedDays = new List<DateTime>();
+
+        for (var date = firstDayOfMonth; date <= lastDayOfMonth; date = date.AddDays(1))
+        {
+            if (!HasEntry(date))
+            {
+                _missedDays.Add(date);
+            }
+        }
+    }
+
+    private void CalculateMonthlyStats()
+    {
+        var firstDay = new DateTime(_currentMonth.Year, _currentMonth.Month, 1);
+        var lastDay = _currentMonth.AddMonths(1).AddDays(-1);
+        
+        // Don't count future days
+        if (lastDay > DateTime.Today)
+        {
+            lastDay = DateTime.Today;
+        }
+
+        // Count entries this month
+        _entriesThisMonth = _allEntries.Count(e => 
+            e.EntryDate >= firstDay && 
+            e.EntryDate <= lastDay);
+
+        // Count missed days (only up to today)
+        _missedDaysThisMonth = _missedDays.Count(d => 
+            d >= firstDay && 
+            d <= lastDay);
+
+        // Calculate completion percentage
+        var totalDays = (lastDay - firstDay).Days + 1;
+        _completionPercentage = totalDays > 0 
+            ? (int)((double)_entriesThisMonth / totalDays * 100) 
+            : 0;
+    }
+
+    private bool HasEntry(DateTime date)
+    {
+        return _allEntries.Any(e => e.EntryDate.Date == date.Date);
+    }
+
+    private Models.JournalEntry? GetEntry(DateTime date)
+    {
+        return _allEntries.FirstOrDefault(e => e.EntryDate.Date == date.Date);
+    }
+
+    private bool IsMissedDay(DateTime date)
+    {
+        // Only mark as missed if:
+        // 1. Date is in the past (not today or future)
+        // 2. Date is in current month view
+        // 3. No entry exists for that date
+        return date.Date < DateTime.Today &&
+               date.Month == _currentMonth.Month &&
+               date.Year == _currentMonth.Year &&
+               !HasEntry(date);
+    }
+
+    private string GetDayClass(DateTime day)
+    {
+        var classes = new List<string>();
+
+        // Different month
+        if (day.Month != _currentMonth.Month)
+        {
+            classes.Add("other-month");
+        }
+
+        // Today
+        if (day.Date == DateTime.Today)
+        {
+            classes.Add("today");
+        }
+
+        // Selected
+        if (_selectedDate.HasValue && day.Date == _selectedDate.Value.Date)
+        {
+            classes.Add("selected");
+        }
+
+        // Has entry
+        if (HasEntry(day))
+        {
+            classes.Add("has-entry");
+        }
+
+        // Missed day
+        if (IsMissedDay(day))
+        {
+            classes.Add("missed-day");
+        }
+
+        return string.Join(" ", classes);
+    }
+
+    private async Task SelectDate(DateTime date)
+    {
+        _selectedDate = date;
+        _isLoadingEntry = true;
+
+        try
+        {
+            _selectedEntry = await JournalService.GetEntryForDate(date);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading entry: {ex.Message}");
+            _selectedEntry = null;
+        }
+        finally
+        {
+            _isLoadingEntry = false;
+        }
+    }
+
+    private async Task PreviousMonth()
+    {
+        _currentMonth = _currentMonth.AddMonths(-1);
+        GenerateCalendarDays();
+        await CalculateMissedDays();
+        CalculateMonthlyStats();
+    }
+
+    private async Task NextMonth()
+    {
+        if (_currentMonth.Month < DateTime.Now.Month || _currentMonth.Year < DateTime.Now.Year)
+        {
+            _currentMonth = _currentMonth.AddMonths(1);
+            GenerateCalendarDays();
+            await CalculateMissedDays();
+            CalculateMonthlyStats();
+        }
+    }
+
+    private async Task GoToToday()
+    {
+        _currentMonth = new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
+        GenerateCalendarDays();
+        await CalculateMissedDays();
+        CalculateMonthlyStats();
+        await SelectDate(DateTime.Today);
+    }
+
+    private string GetPreviewText(string content)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+            return "No content";
+
+        var plainText = Markdown.ToPlainText(content);
+        return plainText.Length > 150
+            ? plainText.Substring(0, 150) + "..."
+            : plainText;
+    }
+
+    private void ViewSelectedEntry()
+    {
+        if (_selectedEntry != null)
+        {
+            Navigation.NavigateTo($"/journal-entry/{_selectedEntry.Id}");
+        }
+    }
+
+    private void EditSelectedEntry()
+    {
+        if (_selectedEntry != null)
+        {
+            Navigation.NavigateTo($"/journal-entry/{_selectedEntry.Id}");
+        }
+    }
+
+    private void WriteEntryForSelectedDate()
+    {
+        // For now, navigate to journal entry page
+        // TODO: Pass date parameter to pre-fill date
+        Navigation.NavigateTo("/journal-entry");
+    }
+}
+
+
+
+<style>
+    .calendar-page {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 20px;
+    }
+
+    .calendar-grid {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 4px;
+    }
+
+    .calendar-header {
+        padding: 12px;
+        text-align: center;
+        background-color: #F5F5F5; /* Light gray background */
+        border-radius: 8px;
+    }
+
+    .calendar-day {
+        aspect-ratio: 1;
+        padding: 8px;
+        border: 2px solid transparent;
+        border-radius: 12px;
+        cursor: pointer;
+        transition: all 0.2s;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background-color: #FFFFFF; /* White background */
+    }
+
+    .calendar-day:hover {
+        background-color: #F3E5F5; /* Light purple on hover */
+        transform: scale(1.05);
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    .calendar-day.other-month {
+        opacity: 0.3;
+    }
+
+    .calendar-day.today {
+        border-color: #673AB7; /* Deep purple border */
+        background-color: #EDE7F6; /* Very light purple */
+        box-shadow: 0 0 0 2px rgba(103, 58, 183, 0.2);
+    }
+
+    .calendar-day.selected {
+        border-color: #673AB7; /* Deep purple border */
+        background-color: #D1C4E9; /* Light purple */
+        box-shadow: 0 4px 12px rgba(103, 58, 183, 0.3);
+    }
+
+    .calendar-day.has-entry {
+        background-color: #E8F5E9; /* Light green */
+        border-color: #4CAF50; /* Green border */
+    }
+
+    .calendar-day.has-entry:hover {
+        background-color: #C8E6C9; /* Darker green on hover */
+    }
+
+    .calendar-day.missed-day {
+        background-color: #FFEBEE; /* Light red */
+        border-color: #EF5350; /* Red border */
+    }
+
+    .calendar-day.missed-day:hover {
+        background-color: #FFCDD2; /* Darker red on hover */
+    }
+
+    /* Today + Has Entry */
+    .calendar-day.today.has-entry {
+        background-color: #C8E6C9; /* Light green */
+        border-color: #4CAF50; /* Green border */
+        box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.3);
+    }
+
+    /* Selected + Has Entry */
+    .calendar-day.selected.has-entry {
+        background-color: #A5D6A7; /* Medium green */
+        border-color: #388E3C; /* Dark green border */
+    }
+
+    .day-number {
+        font-weight: 500;
+        font-size: 14px;
+        color: #212121;
+    }
+
+    .calendar-day.other-month .day-number {
+        color: #BDBDBD;
+    }
+
+    .entry-indicator {
+        margin-top: 4px;
+    }
+
+    .mood-emoji {
+        font-size: 20px;
+        line-height: 1;
+    }
+
+    .missed-indicator {
+        margin-top: 4px;
+    }
+
+    .preview-text {
+        line-height: 1.6;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 4;
+        -webkit-box-orient: vertical;
+    }
+
+  
+    
+</style>

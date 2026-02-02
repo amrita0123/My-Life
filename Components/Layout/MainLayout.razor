@@ -1,0 +1,116 @@
+﻿@inherits LayoutComponentBase
+@implements IDisposable
+@using MyDailyJournal.MauiBlazor.Services
+@using Microsoft.Extensions.Logging
+@inject AuthenticationService AuthService
+@inject NavigationManager Navigation
+@inject ILogger<MainLayout> Logger
+
+<MudThemeProvider @bind-IsDarkMode="@_isDarkMode" Theme="@_theme" />
+<MudSnackbarProvider />
+
+<div class="page">
+    <div class="sidebar">
+        <NavMenu/>
+    </div>
+
+    <main>
+        <div class="top-row px-4">
+            <button @onclick="ToggleTheme" class="btn btn-sm">
+                @if (_isDarkMode)
+                {
+                    <span>☀️ Light Mode</span>
+                }
+                else
+                {
+                    <span>🌙 Dark Mode</span>
+                }
+            </button>
+            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+        </div>
+
+        <article class="content px-4">
+            @Body
+        </article>
+    </main>
+</div>
+
+@code {
+    private bool _isDarkMode = false;
+    
+    private MudTheme _theme = new MudTheme()
+    {
+        // PaletteLight
+        PaletteLight = new PaletteLight()
+        {
+            Primary = "#673AB7",
+            Secondary = "#9C27B0",
+            Background = "#F5F5F5",
+            Surface = "#FFFFFF",
+            TextPrimary = "rgba(0,0,0,0.87)",
+            TextSecondary = "rgba(0,0,0,0.54)"
+        },
+        
+        //  PaletteDark 
+        PaletteDark = new PaletteDark()
+        {
+            Primary = "#BB86FC",
+            Secondary = "#03DAC6",
+            Background = "#121212",
+            Surface = "#1E1E1E",
+            TextPrimary = "rgba(255,255,255,0.87)",
+            TextSecondary = "rgba(255,255,255,0.60)"
+        }
+    };
+    
+    protected override void OnInitialized()
+    {
+        // Subscribe to location changes to check auth on every navigation
+        Navigation.LocationChanged += HandleLocationChanged;
+        
+        // Check auth immediately
+        _ = CheckAuthentication();
+    }
+    
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _ = CheckAuthentication();
+    }
+    
+    private async Task CheckAuthentication()
+    {
+        var currentPath = Navigation.ToBaseRelativePath(Navigation.Uri);
+        
+        // Allow access to login page
+        if (currentPath.StartsWith("login", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        // Check if first-time setup or not authenticated
+        try 
+        {
+            var isFirstTime = await AuthService.IsFirstTimeSetup();
+            
+            if (isFirstTime || !AuthService.IsAuthenticated)
+            {
+                // Navigate without forceLoad to avoid reloading the page and causing loops
+                Navigation.NavigateTo("/login");
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Auth check failed");
+        }
+    }
+    
+    private void ToggleTheme()
+    {
+        _isDarkMode = !_isDarkMode;
+    }
+    
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= HandleLocationChanged;
+    }
+}

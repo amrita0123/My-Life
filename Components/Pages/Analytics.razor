@@ -1,0 +1,415 @@
+@page "/analytics"
+@using MudBlazor
+@inject JournalService JournalService
+@inject StreakService StreakService
+@using MyDailyJournal.Models
+
+<PageTitle>Analytics - My Daily Journal</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1>📊 Analytics Dashboard</h1>
+        
+        <div class="d-flex gap-2 align-items-end">
+            <MudDateRangePicker Label="Filter Date Range" 
+                                @bind-DateRange="_dateRange" 
+                                HelperText="Select query period"
+                                PlaceholderStart="Start Date" 
+                                PlaceholderEnd="End Date" />
+            
+            <button class="btn btn-primary h-100" style="height: 56px;" @onclick="LoadData">
+                🔄 Apply
+            </button>
+        </div>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="text-center py-5">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
+            <p class="mt-3">Crunching your numbers...</p>
+        </div>
+    }
+    else
+    {
+        <!-- 1. Key Metrics Cards -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card p-3 text-center h-100 border-0 shadow-sm" style="background: #E3F2FD;">
+                    <h6 class="text-muted">Daily Streak</h6>
+                    <h2 class="display-6 fw-bold text-primary">@_currentStreak 🔥</h2>
+                    <small>Current consecutive days</small>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card p-3 text-center h-100 border-0 shadow-sm" style="background: #E8F5E9;">
+                    <h6 class="text-muted">Longest Streak</h6>
+                    <h2 class="display-6 fw-bold text-success">@_longestStreak 🏆</h2>
+                    <small>All-time record</small>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card p-3 text-center h-100 border-0 shadow-sm" style="background: #FFF3E0;">
+                    <h6 class="text-muted">Most Frequent Mood</h6>
+                    <h2 class="display-6 fw-bold text-warning">@_topMoodEmoji</h2>
+                    <small>@_topMoodName</small>
+                </div>
+            </div>
+             <div class="col-md-3">
+                <div class="card p-3 text-center h-100 border-0 shadow-sm" style="background: #F3E5F5;">
+                    <h6 class="text-muted">Avg Words/Entry</h6>
+                    <h2 class="display-6 fw-bold" style="color: #9C27B0;">@_avgWordCount.ToString("N0")</h2>
+                    <small>Words per entry</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            
+            <!-- 2. Mood Distribution -->
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <h5 class="card-title mb-4">😊 Mood Distribution</h5>
+                        @if (_moodChartData.Any())
+                        {
+                            <MudChart T="double" ChartType="ChartType.Donut" Width="300px" Height="300px" 
+                                      InputData="@_moodChartData" InputLabels="@_moodChartLabels"
+                                      LegendPosition="Position.Right">
+                            </MudChart>
+                        }
+                        else
+                        {
+                             <p class="text-muted text-center pt-5">No mood data for this period.</p>
+                        }
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 2b. Mood Type Distribution (Positive/Neutral/Negative) -->
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <h5 class="card-title mb-4">🎭 Mood Type Distribution</h5>
+                        @if (_moodTypeChartData.Any())
+                        {
+                            <MudChart T="double" ChartType="ChartType.Pie" Width="300px" Height="300px" 
+                                      InputData="@_moodTypeChartData" InputLabels="@_moodTypeChartLabels"
+                                      LegendPosition="Position.Right">
+                            </MudChart>
+                            
+                            <div class="mt-3">
+                                @for (int i = 0; i < _moodTypeChartLabels.Length; i++)
+                                {
+                                    var percentage = (_moodTypeChartData[i] / _moodTypeChartData.Sum() * 100);
+                                    var colorClass = _moodTypeChartLabels[i] == "Positive" ? "text-success" : 
+                                                     _moodTypeChartLabels[i] == "Negative" ? "text-danger" : "text-secondary";
+                                    <p class="mb-1 @colorClass">
+                                        <strong>@_moodTypeChartLabels[i]:</strong> 
+                                        @percentage.ToString("F1")%
+                                    </p>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="text-muted text-center pt-5">No mood data for this period.</p>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Category Breakdown -->
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <h5 class="card-title mb-4">📂 Entries by Category</h5>
+                         @if (_categoryChartData.Any())
+                        {
+                            <MudChart T="double" ChartType="ChartType.Pie" Width="300px" Height="300px" 
+                                      InputData="@_categoryChartData" InputLabels="@_categoryChartLabels"
+                                      LegendPosition="Position.Right">
+                            </MudChart>
+                        }
+                         else
+                        {
+                             <p class="text-muted text-center pt-5">No category data available.</p>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Most Used Tags -->
+            <div class="col-md-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                        <h5 class="card-title mb-4">🏷️ Most Used Tags</h5>
+                        @if (_tagSeries.Any())
+                        {
+                            <MudChart T="double" ChartType="ChartType.Bar" ChartSeries="@_tagSeries" 
+                                      XAxisLabels="@_tagLabels" Width="100%" Height="350px">
+                            </MudChart>
+                        }
+                        else
+                        {
+                            <p class="text-muted text-center py-3">No tags used in this period.</p>
+                        }
+                    </div>
+                </div>
+            </div>
+            
+            
+             <!-- 5. Word Count Trend (Line Chart) -->
+             <div class="col-md-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                        <h5 class="card-title mb-4">📈 Word Count Trend</h5>
+                         @if (_wordCountSeries.Any())
+                        {
+                            <MudChart T="double" ChartType="ChartType.Line" ChartSeries="@_wordCountSeries" 
+                                      XAxisLabels="@_dateLabels" Width="100%" Height="350px">
+                            </MudChart>
+                        }
+                         else
+                        {
+                            <p class="text-muted text-center py-3">Not enough data for trends.</p>
+                        }
+                    </div>
+                </div>
+            </div>
+            
+
+            <!-- 6. Missed Days List -->
+             <div class="col-md-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                        <h5 class="card-title mb-2">📅 Recent Missed Days</h5>
+                        <p class="text-muted small mb-3">Days you didn't journal in the selected range</p>
+                        
+                        @if (_missedDays.Any())
+                        {
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var date in _missedDays.Take(14))
+                                {
+                                    <span class="badge bg-light text-danger border border-danger p-2">
+                                        @date.ToString("ddd, MMM dd")
+                                    </span>
+                                }
+                                @if (_missedDays.Count > 14)
+                                {
+                                    <span class="badge bg-secondary p-2">+@(_missedDays.Count - 14) more</span>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="text-center text-success py-3">
+                                <h5>🌟 You haven't missed a single day! Great job!</h5>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    }
+</div>
+
+@code {
+    private MudDateRangePicker _picker;
+    private DateRange _dateRange = new DateRange(DateTime.Today.AddDays(-30), DateTime.Today);
+    
+    private bool _isLoading = true;
+    private List<MyDailyJournal.Models.JournalEntry> _entries = new();
+
+    // Stats
+    private int _currentStreak;
+    private int _longestStreak;
+    private string _topMoodEmoji = "❓";
+    private string _topMoodName = "No Data";
+    private double _avgWordCount;
+
+    // Charts Data
+    private double[] _moodChartData = Array.Empty<double>();
+    private string[] _moodChartLabels = Array.Empty<string>();
+    
+    private double[] _moodTypeChartData = Array.Empty<double>();
+    private string[] _moodTypeChartLabels = Array.Empty<string>();
+
+    private double[] _categoryChartData = Array.Empty<double>();
+    private string[] _categoryChartLabels = Array.Empty<string>();
+
+    private List<ChartSeries<double>> _tagSeries = new();
+    private string[] _tagLabels = Array.Empty<string>();
+    
+    private List<ChartSeries<double>> _wordCountSeries = new();
+    private string[] _dateLabels = Array.Empty<string>();
+
+    private List<DateTime> _missedDays = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _isLoading = true;
+        
+        try
+        {
+            DateTime start = _dateRange.Start ?? DateTime.Today.AddDays(-30);
+            DateTime end = _dateRange.End ?? DateTime.Today;
+
+            // 1. Fetch Entries
+            _entries = await JournalService.GetEntries(start, end);
+
+            // 2. Streaks
+            var streakInfo = await StreakService.GetStreakInfo();
+            _currentStreak = streakInfo.current;
+            _longestStreak = streakInfo.longest;
+
+            // 3. Missed Days
+            _missedDays = await StreakService.GetMissedDays(start, end);
+
+            // 4. Mood Stats
+            CalculateMoodStats();
+            CalculateMoodTypeStats();
+
+            // 5. Calculate Average Word Count
+            if (_entries.Any())
+                _avgWordCount = _entries.Average(e => e.WordCount);
+            else
+                _avgWordCount = 0;
+
+            // 6. Category Breakdown
+            CalculateCategoryStats();
+            
+            // 7. Tag Stats
+            CalculateTagStats();
+            
+            // 8. Word Count Trends
+            CalculateWordCountTrends();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading analytics: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void CalculateMoodStats()
+    {
+        if (!_entries.Any()) 
+        {
+            _moodChartData = Array.Empty<double>();
+            _moodChartLabels = Array.Empty<string>();
+            _topMoodEmoji = "❓";
+            _topMoodName = "N/A";
+            return;
+        }
+
+        var moodGroups = _entries
+            .Where(e => e.PrimaryMood != null)
+            .GroupBy(e => e.PrimaryMood)
+            .Select(g => new { Mood = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .ToList();
+
+        if (moodGroups.Any())
+        {
+            var top = moodGroups.First();
+            _topMoodEmoji = top.Mood.Emoji;
+            _topMoodName = top.Mood.Name;
+        }
+
+        _moodChartData = moodGroups.Select(x => (double)x.Count).ToArray();
+        _moodChartLabels = moodGroups.Select(x => $"{x.Mood.Emoji} {x.Mood.Name}").ToArray();
+    }
+    
+    private void CalculateMoodTypeStats()
+    {
+        if (!_entries.Any()) 
+        {
+            _moodTypeChartData = Array.Empty<double>();
+            _moodTypeChartLabels = Array.Empty<string>();
+            return;
+        }
+
+        var typeGroups = _entries
+            .Where(e => e.PrimaryMood != null)
+            .GroupBy(e => e.PrimaryMood.Type)
+            .Select(g => new { Type = g.Key, Count = g.Count() })
+            .OrderBy(x => x.Type)
+            .ToList();
+
+        _moodTypeChartData = typeGroups.Select(x => (double)x.Count).ToArray();
+        _moodTypeChartLabels = typeGroups.Select(x => x.Type).ToArray();
+    }
+
+    private void CalculateCategoryStats()
+    {
+         var catGroups = _entries
+            .GroupBy(e => e.Category?.Name ?? "Uncategorized")
+            .Select(g => new { Name = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .ToList();
+
+         _categoryChartData = catGroups.Select(x => (double)x.Count).ToArray();
+         _categoryChartLabels = catGroups.Select(x => x.Name).ToArray();
+    }
+
+    private void CalculateTagStats()
+    {
+        var tagCounts = _entries
+            .Where(e => e.EntryTags != null)
+            .SelectMany(e => e.EntryTags)
+            .Where(et => et.Tag != null)
+            .GroupBy(et => et.Tag!.Name)
+            .Select(g => new { Name = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .Take(10) // Top 10 tags
+            .ToList();
+
+        if (tagCounts.Any())
+        {
+            _tagLabels = tagCounts.Select(x => x.Name ?? "Unknown").ToArray();
+            _tagSeries = new List<ChartSeries<double>>
+            {
+                new ChartSeries<double> { Name = "Tag Usage", Data = tagCounts.Select(x => (double)x.Count).ToArray() }
+            };
+        }
+        else
+        {
+            _tagSeries.Clear();
+            _tagLabels = Array.Empty<string>();
+        }
+    }
+    
+    private void CalculateWordCountTrends()
+    {
+        // Group by Date to simplify the chart (avg words per day)
+        var grouped = _entries
+            .GroupBy(e => e.EntryDate.Date)
+            .OrderBy(g => g.Key)
+            .Select(g => new { Date = g.Key, AvgWords = g.Average(e => e.WordCount) })
+            .ToList();
+
+        if (grouped.Count > 1) // Need at least 2 points for a line
+        {
+            _dateLabels = grouped.Select(x => x.Date.ToString("MM/dd")).ToArray();
+            _wordCountSeries = new List<ChartSeries<double>>
+            {
+                new ChartSeries<double> { Name = "Words", Data = grouped.Select(x => x.AvgWords).ToArray() }
+            };
+        }
+        else
+        {
+            _wordCountSeries.Clear();
+            _dateLabels = Array.Empty<string>();
+        }
+    }
+}
